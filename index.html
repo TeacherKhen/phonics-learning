@@ -3523,14 +3523,49 @@ function normalizePremiumPresets(x){
    const oldId='built-super-star-'+m[1],newId='built-super-starter-'+m[1];
    p.name='Super Starter '+m[1];
    if(p.id===oldId){p.id=newId;if(x.selected===oldId)x.selected=newId;}
-   // A previously configured folder remains user-controlled; default uses new folder name.
+  }
+  // Wonder World Units 3–4 contains P–Z only. Replace stale saved/imported
+  // vocabulary with the current built-in list while retaining matching pictures.
+  if(p.id==='built-wonder-world-units-3-4'||p.name==='Wonder World Units 3–4'){
+   const current=defaults.find(d=>d.id==='built-wonder-world-units-3-4');
+   if(current){
+    const existing=new Map((Array.isArray(p.words)?p.words:[]).map(w=>[String(w.text||'').trim().toLowerCase(),w]));
+    p.id=current.id;p.name=current.name;p.builtin=true;
+    p.words=current.words.map(w=>{const old=existing.get(w.text.toLowerCase());return old?{...w,...old,text:w.text}:{...w};});
+   }
   }
   const excluded=new Set((removed[p.name]||[]).map(w=>w.toLowerCase()));
   if(excluded.size&&Array.isArray(p.words))p.words=p.words.filter(w=>!excluded.has(String(w.text||'').toLowerCase()));
  }
  return x;
 }
-function load(){try{let x=normalizePremiumPresets(JSON.parse(localStorage.getItem('teacher-khen-premium-v2')));if(x&&Array.isArray(x.presets)&&x.presets.length){data={...data,...x,game:null};for(const p of data.presets){if(!p.builtin)continue;const original=defaults.find(d=>d.id===p.id);if(!original)continue;const v22List=previousV22PhonicsWords[p.name];if(v22List&&p.words.length===v22List.length&&p.words.every((w,i)=>String(w.text).toLowerCase()===v22List[i].toLowerCase())){const previousPictures=new Map(p.words.filter(w=>w.image).map(w=>[w.text.toLowerCase(),w.image]));p.words=original.words.map(w=>({...w,image:previousPictures.get(w.text.toLowerCase())||null}));continue;}const oldList=previousPhonicsWords[p.name];if(oldList&&p.words.length===oldList.length&&p.words.every((w,i)=>String(w.text).toLowerCase()===oldList[i].toLowerCase())){const previousPictures=new Map(p.words.filter(w=>w.image).map(w=>[w.text.toLowerCase(),w.image]));p.words=original.words.map(w=>({...w,image:previousPictures.get(w.text.toLowerCase())||null}));continue;}const existing=new Map(p.words.map(w=>[String(w.text).toLowerCase(),w]));const originalKeys=new Set(original.words.map(w=>w.text.toLowerCase()));p.words=[...original.words.map(w=>existing.get(w.text.toLowerCase())||{...w}),...p.words.filter(w=>!originalKeys.has(String(w.text).toLowerCase()))];}}}catch(e){console.warn(e)}}
+function load(){
+ try{
+  let x=normalizePremiumPresets(JSON.parse(localStorage.getItem('teacher-khen-premium-v2')));
+  if(x&&Array.isArray(x.presets)&&x.presets.length){
+   data={...data,...x,game:null};
+   for(const p of data.presets){
+    if(!p.builtin)continue;
+    const original=defaults.find(d=>d.id===p.id);if(!original)continue;
+    const v22List=previousV22PhonicsWords[p.name];
+    if(v22List&&p.words.length===v22List.length&&p.words.every((w,i)=>String(w.text).toLowerCase()===v22List[i].toLowerCase())){
+     const previousPictures=new Map(p.words.filter(w=>w.image).map(w=>[w.text.toLowerCase(),w.image]));
+     p.words=original.words.map(w=>({...w,image:previousPictures.get(w.text.toLowerCase())||null}));continue;
+    }
+    const oldList=previousPhonicsWords[p.name];
+    if(oldList&&p.words.length===oldList.length&&p.words.every((w,i)=>String(w.text).toLowerCase()===oldList[i].toLowerCase())){
+     const previousPictures=new Map(p.words.filter(w=>w.image).map(w=>[w.text.toLowerCase(),w.image]));
+     p.words=original.words.map(w=>({...w,image:previousPictures.get(w.text.toLowerCase())||null}));continue;
+    }
+    const existing=new Map(p.words.map(w=>[String(w.text).toLowerCase(),w]));
+    const originalKeys=new Set(original.words.map(w=>w.text.toLowerCase()));
+    p.words=[...original.words.map(w=>existing.get(w.text.toLowerCase())||{...w}),...p.words.filter(w=>!originalKeys.has(String(w.text).toLowerCase()))];
+   }
+   // Persist the migration so removed K–O words do not return after refresh.
+   localStorage.setItem('teacher-khen-premium-v2',JSON.stringify(data));
+  }
+ }catch(e){console.warn(e)}
+}
 function exportJSON(){const blob=new Blob([JSON.stringify({...data,game:null,legacy:{words:wordList,photos:photoStore,overlays:activeBoardOverlays,mode:document.getElementById('gameMode').value,sync:document.getElementById('syncMode').value}},null,2)],{type:'application/json'});const a=document.createElement('a');const url=URL.createObjectURL(blob);a.href=url;a.download='teacher-khen-phonics-premium.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)}
 async function importJSON(e){let f=e.target.files[0];e.target.value='';if(!f)return;try{if(f.size>120*1024*1024)throw Error('File exceeds 120 MB.');let x=normalizePremiumPresets(JSON.parse(await f.text()));if(!Array.isArray(x.presets)||!x.presets.length)throw Error('This is not a Premium preset file.');for(const p of x.presets){if(typeof p.id!=='string'||typeof p.name!=='string'||!Array.isArray(p.words))throw Error('Invalid preset structure.');for(const w of p.words){if(typeof w.text!=='string'||(w.image!=null&&!/^data:image\/(png|jpeg|gif|webp);base64,/i.test(w.image)))throw Error('Invalid word or image.')}}if(!confirm('Replace current Premium presets with this imported file?'))return;data={version:2,presets:x.presets,selected:x.presets.some(p=>p.id===x.selected)?x.selected:x.presets[0].id,settings:{...data.settings,...x.settings},game:null};if(x.legacy){wordList=Array.isArray(x.legacy.words)?x.legacy.words:[];photoStore=Array.isArray(x.legacy.photos)?x.legacy.photos:[];activeBoardOverlays=Array.isArray(x.legacy.overlays)?x.legacy.overlays:[];document.getElementById('gameMode').value=x.legacy.mode==='team'?'team':'single';document.getElementById('syncMode').value=x.legacy.sync==='off'?'off':'on';state.t1.index=0;state.t2.index=0;toggleMode();renderGallery();restoreBoardOverlays();saveToLocalStorage()}save();refreshFlipPresets();open('presets');notify('Imported words and embedded pictures.')}catch(err){alert('Import failed; existing data unchanged. '+err.message)}}
 const btn=(text,act,extra='')=>`<button ${extra} onclick="Premium.${act}">${text}</button>`;
